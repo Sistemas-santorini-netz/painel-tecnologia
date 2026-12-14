@@ -15,7 +15,7 @@
     "crf9e_avaliacao", "crf9e_comentarioavaliacao", "crf9e_origem", "crf9e_anexo_name", "crf9e_telefone",
     "createdon", "modifiedon",
   ];
-  const EXPAND = "crf9e_Solicitante($select=fullname,emailaddress1,telephone1,mobilephone)";
+  const EXPAND = "crf9e_Solicitante($select=fullname,firstname,lastname,emailaddress1,telephone1,mobilephone)";
 
   const configurado = Boolean(cfg.url && cfg.clientId && cfg.tenantId && window.msal);
   const api = { mode: configurado && !forcarDemo ? "dataverse" : "demo", ENTITY, ID };

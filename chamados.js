@@ -41,9 +41,8 @@
   const vistosKey = "ch-vistos";
   let vistos = new Set();
   try { vistos = new Set(JSON.parse(localStorage.getItem(vistosKey) || "[]")); } catch (_) {}
-  const flt = { v: "abertos", q: "", tipo: "", cat: "", pri: "", st: "", resp: "", orig: "", de: "", ate: "" };
-  const ord = { k: "criado", dir: -1 };
-  const SEL = new Set();
+  const flt = { v: "todos", q: "", tipo: "", cat: "", pri: "", resp: "", orig: "", de: "", ate: "", enc: "30" };
+    const SEL = new Set();
   let visiveis = [];
   let periodo = 30;
   let chCharts = [];
@@ -87,6 +86,14 @@
   const opcoes = (obj, vazio, sel) => (vazio != null ? `<option value="">${esc(vazio)}</option>` : "") + Object.entries(obj).map(([v, l]) => `<option value="${v}" ${String(sel) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("");
 
   /* ---------- modelo ---------- */
+  // o Dataverse pode montar o nome completo como "Sobrenome, Nome"; aqui fica sempre "Nome Sobrenome"
+  function nomePessoa(c) {
+    const n = [c.firstname, c.lastname].map((x) => String(x || "").trim()).filter(Boolean).join(" ");
+    if (n) return n;
+    const f = String(c.fullname || "").trim();
+    const m = f.match(/^([^,]+),\s*(.+)$/);
+    return m ? `${m[2]} ${m[1]}` : f || "—";
+  }
   function norm(r) {
     const sol = r.crf9e_Solicitante || {};
     const t = {
@@ -113,7 +120,7 @@
       anexo: r.crf9e_anexo_name || "",
       telefone: r.crf9e_telefone || sol.mobilephone || sol.telephone1 || "",
       criado: dt(r.createdon) || new Date(), modificado: dt(r.modifiedon),
-      sol: { nome: sol.fullname || "—", email: sol.emailaddress1 || "" },
+      sol: { nome: nomePessoa(sol), email: sol.emailaddress1 || "" },
     };
     t.aberto = t.status !== ST.RESOLVIDO && t.status !== ST.CANCELADO;
     t.slaH = SLA_HORAS[t.pri] || SLA_PADRAO;
@@ -280,76 +287,117 @@
   }
 
   /* ---------- filtros ---------- */
+  // no quadro cada coluna já é um status; as abas só recortam os cards
   const VIEWS = [
-    ["abertos", "Abertos", (t) => t.aberto],
-    ["meus", "Meus", (t) => t.aberto && t.resp === me()],
+    ["todos", "Todos", () => true],
+    ["meus", "Meus", (t) => t.resp === me()],
     ["semresp", "Sem responsável", (t) => t.aberto && !t.resp],
     ["atrasados", "Atrasados", (t) => t.atrasado],
     ["triagem", "Sem prioridade", (t) => t.aberto && t.pri == null],
-    ["aguardando", "Aguardando usuário", (t) => t.status === ST.AGUARDANDO],
-    ["resolvidos", "Resolvidos", (t) => t.status === ST.RESOLVIDO],
-    ["todos", "Todos", () => true],
   ];
+  const VIEW_ALIAS = { abertos: ["todos", ST.ABERTO], aguardando: ["todos", ST.AGUARDANDO], resolvidos: ["todos", ST.RESOLVIDO] };
+  const ENCERRADOS = [ST.RESOLVIDO, ST.CANCELADO];
+  const encerradoEm = (t) => t.resolvidoEm || t.modificado || t.criado;
   function filtrar() {
     const view = VIEWS.find((v) => v[0] === flt.v) || VIEWS[0];
     const q = flt.q.trim().toLowerCase();
     const de = flt.de ? new Date(flt.de + "T00:00") : null;
     const ate = flt.ate ? new Date(flt.ate + "T23:59:59") : null;
-    const r = T.filter((t) => view[2](t)
+    const corte = flt.enc ? Date.now() - +flt.enc * 864e5 : 0;
+    return T.filter((t) => view[2](t)
       && (!q || [t.numero, t.titulo, t.sol.nome, t.sol.email, t.sistema, t.desc, t.resp].join(" ").toLowerCase().includes(q))
       && (!flt.tipo || String(t.tipo) === flt.tipo)
       && (!flt.cat || String(t.cat) === flt.cat)
       && (!flt.pri || (flt.pri === "none" ? t.pri == null : String(t.pri) === flt.pri))
-      && (!flt.st || String(t.status) === flt.st)
       && (!flt.resp || (flt.resp === "none" ? !t.resp : t.resp === flt.resp))
       && (!flt.orig || t.origem === flt.orig)
-      && (!de || t.criado >= de) && (!ate || t.criado <= ate));
-    const val = {
-      num: (t) => t.numero, tit: (t) => t.titulo.toLowerCase(), sol: (t) => t.sol.nome.toLowerCase(),
-      tipo: (t) => TIPOS[t.tipo] || "", cat: (t) => CATEGORIAS[t.cat] || "", pri: (t) => PRI_RANK[t.pri] || 0,
-      st: (t) => t.status, resp: (t) => t.resp.toLowerCase(), sla: (t) => (t.aberto ? +t.prazo : 9e15),
-      criado: (t) => +t.criado, mod: (t) => +(t.modificado || t.criado), orig: (t) => t.origem,
-    }[ord.k] || ((t) => +t.criado);
-    return r.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * ord.dir);
+      && (!de || t.criado >= de) && (!ate || t.criado <= ate)
+      && (!corte || t.aberto || +encerradoEm(t) >= corte));
+  }
+  // dentro da coluna: mais urgente primeiro; no empate, o mais antigo (abertos) ou o mais recente (encerrados)
+  function ordemColuna(st) {
+    if (ENCERRADOS.includes(st)) return (a, b) => encerradoEm(b) - encerradoEm(a);
+    return (a, b) => (PRI_RANK[b.pri] || 0) - (PRI_RANK[a.pri] || 0) || a.criado - b.criado;
   }
 
-  /* ---------- tela: Solicitações ---------- */
-  const COLS = [["num", "Nº"], ["tit", "Assunto"], ["tipo", "Tipo"], ["cat", "Tema"], ["pri", "Prioridade"], ["st", "Status"], ["resp", "Responsável"], ["sla", "Prazo (SLA)"], ["criado", "Aberto"], ["orig", "Origem"]];
+  /* ---------- tela: Solicitações (quadro) ---------- */
+  const PRI_ICONE = { [P + 3]: "fa-circle-exclamation", [P + 2]: "fa-angles-up", [P + 1]: "fa-equals", [P]: "fa-angle-down" };
+  const ST_ICONE = { [ST.ABERTO]: "fa-inbox", [ST.ANALISE]: "fa-magnifying-glass", [ST.ATENDIMENTO]: "fa-screwdriver-wrench", [ST.AGUARDANDO]: "fa-hourglass-half", [ST.AGENDADA]: "fa-calendar-check", [ST.RESOLVIDO]: "fa-circle-check", [ST.CANCELADO]: "fa-ban" };
+  let foco = null; // coluna para rolar até ela (atalhos do Dashboard)
+  let arrastando = null;
   function preencherFiltros() {
     const sel = (id, html, v) => { const el = $(id); if (el) { el.innerHTML = html; el.value = v; } };
     sel("#chFTipo", opcoes(TIPOS, "Todos os tipos"), flt.tipo);
     sel("#chFCat", opcoes(CATEGORIAS, "Todos os temas"), flt.cat);
     sel("#chFPri", opcoes(PRIORIDADES, "Toda prioridade") + '<option value="none">Sem prioridade</option>', flt.pri);
-    sel("#chFSt", opcoes(STATUS, "Todos os status"), flt.st);
     sel("#chFResp", '<option value="">Todos os responsáveis</option><option value="none">Sem responsável</option>' + equipe().map((n) => `<option>${esc(n)}</option>`).join(""), flt.resp);
     sel("#chFOrig", '<option value="">Toda origem</option>' + Object.values(ORIGENS).map((o) => `<option>${o}</option>`).join(""), flt.orig);
+    sel("#chFEnc", '<option value="7">Encerrados: 7 dias</option><option value="30">Encerrados: 30 dias</option><option value="90">Encerrados: 90 dias</option><option value="">Encerrados: todos</option>', flt.enc);
     $("#chQ").value = flt.q;
     $("#chFDe").value = flt.de;
     $("#chFAte").value = flt.ate;
   }
+  function priChip(t) {
+    if (t.pri == null) return `<span class="kb-pri kb-pri-none" title="Sem prioridade: clique no card para definir"><i class="fa-solid fa-circle-question"></i>Definir prioridade</span>`;
+    return `<span class="kb-pri ${PRI_CLS[t.pri]}" title="Prioridade ${esc(PRIORIDADES[t.pri])}"><i class="fa-solid ${PRI_ICONE[t.pri]}"></i>${esc(PRIORIDADES[t.pri])}</span>`;
+  }
+  function cardKanban(t) {
+    const iniciais = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+    const sla = t.aberto && t.status !== ST.AGUARDANDO && t.sla.txt !== "—" && (t.sla.cls === "er" || t.sla.cls === "wa") ? `<span class="pill ${t.sla.cls}">${esc(t.sla.txt)}</span>` : "";
+    return `<article class="kb-card ${t.pri == null ? "kb-sem-pri" : PRI_CLS[t.pri]} ${t.atrasado ? "atrasado" : ""} ${t.status === ST.ABERTO && !vistos.has(t.id) ? "nao-lido" : ""} ${SEL.has(t.id) ? "sel" : ""}" draggable="true" data-chid="${esc(t.id)}" data-kbid="${esc(t.id)}">
+      <div class="kb-top">${priChip(t)}<input type="checkbox" class="kb-ck" data-chc="${esc(t.id)}" ${SEL.has(t.id) ? "checked" : ""} title="Selecionar"></div>
+      <b class="kb-tit">${esc(t.titulo)}</b>
+      <div class="kb-sol"><i class="fa-solid fa-user"></i>${esc(t.sol.nome)}</div>
+      <div class="kb-tags"><span title="Tipo"><i class="fa-solid fa-tag"></i>${esc(TIPOS[t.tipo] || "—")}</span><span title="Tema"><i class="fa-solid fa-layer-group"></i>${esc(CATEGORIAS[t.cat] || "—")}</span></div>
+      <div class="kb-foot"><span title="${esc(fdt(t.criado))}"><i class="fa-regular fa-calendar"></i>${esc(t.criado.toLocaleDateString("pt-BR"))}</span><span class="sub">${esc(t.numero)}</span>${t.querConversar ? '<i class="fa-solid fa-video" title="Pediu reunião"></i>' : ""}${t.anexo ? '<i class="fa-solid fa-paperclip" title="Tem anexo"></i>' : ""}${sla}<span class="kb-resp" title="${t.resp ? "Responsável: " + esc(t.resp) : "Sem responsável"}">${t.resp ? esc(iniciais(t.resp)) : "—"}</span></div>
+    </article>`;
+  }
   function telaSolicitacoes() {
     preencherFiltros();
     $("#chViews").innerHTML = VIEWS.map(([k, l, f]) => `<button type="button" data-chv="${k}" class="${flt.v === k ? "on" : ""}">${l}<em>${T.filter(f).length}</em></button>`).join("");
-    visiveis = filtrar();
-    $("#chThead").innerHTML = `<tr><th class="ck"><input type="checkbox" id="chAll"></th>${COLS.map(([k, l]) => `<th data-chs="${k}" class="${ord.k === k ? "sorted" + (ord.dir > 0 ? " asc" : "") : ""}">${l}</th>`).join("")}</tr>`;
-    $("#chTbody").innerHTML = !carregado
-      ? `<tr><td colspan="11"><div class="empty">${carregando ? "Carregando chamados…" : "Os chamados aparecem aqui depois de conectar."}</div></td></tr>`
-      : visiveis.length
-        ? visiveis.map((t) => `<tr data-chid="${esc(t.id)}" class="${t.atrasado ? "atrasado" : ""} ${t.status === ST.ABERTO && !vistos.has(t.id) ? "nao-lido" : ""}">
-            <td class="ck"><input type="checkbox" data-chc="${esc(t.id)}" ${SEL.has(t.id) ? "checked" : ""}></td>
-            <td><b>${esc(t.numero)}</b></td>
-            <td class="tit"><b>${esc(t.titulo)}</b><div class="sub">${esc(t.sol.nome)}${t.querConversar ? " · pediu reunião" : ""}${t.anexo ? " · anexo" : ""}</div></td>
-            <td>${esc(TIPOS[t.tipo] || "—")}</td><td>${esc(CATEGORIAS[t.cat] || "—")}</td>
-            <td>${priPill(t)}</td><td>${stPill(t)}</td>
-            <td>${t.resp ? esc(t.resp) : '<span class="sub">—</span>'}</td>
-            <td>${slaPill(t)}</td>
-            <td title="${esc(fdt(t.criado))}">${esc(rel(t.criado))}</td>
-            <td>${esc(t.origem)}</td></tr>`).join("")
-          : '<tr><td colspan="11"><div class="empty">Nenhum chamado neste filtro.</div></td></tr>';
-    $("#chCnt").textContent = carregado ? `${visiveis.length} de ${T.length} chamados` : "";
-    const all = $("#chAll");
-    if (all) all.checked = visiveis.length > 0 && visiveis.every((t) => SEL.has(t.id));
+    const r = filtrar();
+    const kb = $("#chKb");
+    $("#chPriLeg").innerHTML = '<span class="sub">Prioridade:</span>' + [P + 3, P + 2, P + 1, P].map((p) => `<button type="button" class="kb-pri ${PRI_CLS[p]} ${flt.pri === String(p) ? "on" : ""}" data-chkp="${p}" title="Mostrar só ${PRIORIDADES[p]}"><i class="fa-solid ${PRI_ICONE[p]}"></i>${PRIORIDADES[p]}<em>${r.filter((t) => t.pri === p && t.aberto).length}</em></button>`).join("");
+    if (!carregado) {
+      visiveis = [];
+      kb.innerHTML = `<div class="empty">${carregando ? "Carregando chamados…" : "Os chamados aparecem aqui depois de conectar."}</div>`;
+      $("#chCnt").textContent = "";
+      return barraLote();
+    }
+    const cols = Object.keys(STATUS).map(Number).map((st) => [st, r.filter((t) => t.status === st).sort(ordemColuna(st))]);
+    visiveis = cols.flatMap(([, l]) => l);
+    kb.innerHTML = cols.map(([st, l]) => {
+      const urg = l.filter((t) => t.pri === P + 3).length, alta = l.filter((t) => t.pri === P + 2).length;
+      return `<section class="kb-col ${ST_CLS[st]} ${foco === st ? "foco" : ""}" data-kbst="${st}">
+        <header><i class="fa-solid ${ST_ICONE[st]}"></i><b>${esc(STATUS[st])}</b><em>${l.length}</em>${urg ? `<span class="kb-cnt pri-urgente" title="Urgentes">${urg}</span>` : ""}${alta ? `<span class="kb-cnt pri-alta" title="Alta prioridade">${alta}</span>` : ""}</header>
+        <div class="kb-list">${l.map(cardKanban).join("") || `<div class="kb-vazio">${ENCERRADOS.includes(st) && flt.enc ? `Nada nos últimos ${flt.enc} dias` : "Arraste um card para cá"}</div>`}</div>
+      </section>`;
+    }).join("");
+    if (foco != null) {
+      kb.querySelector(`[data-kbst="${foco}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      foco = null;
+    }
+    $("#chCnt").textContent = `${visiveis.length} de ${T.length} chamados${flt.enc ? ` · resolvidos e cancelados dos últimos ${flt.enc} dias` : ""} · arraste o card para mudar o status`;
     barraLote();
+  }
+  // soltar um card numa coluna = mudar o status, com as mesmas regras do chamado aberto
+  async function moverPara(id, st) {
+    const t = T.find((x) => x.id === id);
+    if (!t || t.status === st) return;
+    modalId = t.id;
+    if (st === ST.RESOLVIDO) return acao("resolver");
+    if (st === ST.AGENDADA) return abrirReuniao(t.id);
+    if (st === ST.CANCELADO && !(await dlg(`Cancelar o chamado ${t.numero}? O usuário vê o chamado como cancelado.`, { ask: true, ok: "Cancelar chamado" }))) return;
+    const card = document.querySelector(`[data-kbid="${CSS.escape(id)}"]`);
+    const destino = document.querySelector(`[data-kbst="${st}"] .kb-list`);
+    if (card && destino) { destino.querySelector(".kb-vazio")?.remove(); destino.prepend(card); card.classList.add("salvando"); }
+    try {
+      await aplicar(t, { status: st });
+      toast(`${t.numero}: ${STATUS[st]}`);
+    } catch (e) {
+      dlg("Não foi possível mudar o status: " + (e.message || e));
+    }
+    render(tab);
   }
   function barraLote() {
     [...SEL].forEach((id) => { if (!T.some((t) => t.id === id)) SEL.delete(id); });
@@ -408,7 +456,11 @@
   }
   const contar = (arr, fn) => arr.reduce((o, t) => { const k = fn(t); o[k] = (o[k] || 0) + 1; return o; }, {});
   function irPara(f) {
-    Object.assign(flt, { v: "todos", q: "", tipo: "", cat: "", pri: "", st: "", resp: "", orig: "", de: "", ate: "" }, f);
+    // no quadro o status é a coluna: em vez de filtrar, rola até ela
+    if (VIEW_ALIAS[f.v]) { foco = VIEW_ALIAS[f.v][1]; f = { ...f, v: VIEW_ALIAS[f.v][0] }; }
+    if (f.st != null) { foco = +f.st; f = { ...f }; delete f.st; }
+    Object.assign(flt, { v: "todos", q: "", tipo: "", cat: "", pri: "", resp: "", orig: "", de: "", ate: "" }, f);
+    if (foco != null && ENCERRADOS.includes(foco) && f.de) flt.enc = "";
     SEL.clear();
     go("chreq");
   }
@@ -439,7 +491,8 @@
       kpi("Sem prioridade", triagem.length, "fazer a triagem", "triagem", triagem.length ? "aviso" : ""),
       kpi("Reuniões a confirmar", reuPend.length, "pedidas pelos usuários", "reunioes", reuPend.length ? "aviso" : ""),
       kpi(`Resolvidos (${periodo} d)`, resolvidosP.length, resolvidosP.length ? `tempo médio ${dur(tempoMedio)} · ${noPrazo}% no prazo` : "nenhum no período", "resolvidos"),
-      kpi("Satisfação", avaliados.length ? media.toFixed(1).replace(".", ",") + " ★" : "—", `${avaliados.length} avaliaç${avaliados.length === 1 ? "ão" : "ões"}`, ""),
+      // AVALIAÇÃO DESATIVADA: o portal não pede mais estrelas. Para voltar, tire o comentário desta linha e o de "Últimas avaliações" (aqui e no index.html).
+      // kpi("Satisfação", avaliados.length ? media.toFixed(1).replace(".", ",") + " ★" : "—", `${avaliados.length} avaliaç${avaliados.length === 1 ? "ão" : "ões"}`, ""),
     ].join("");
     document.querySelectorAll("#chTrendRange button").forEach((b) => b.classList.toggle("on", +b.dataset.d === periodo));
     if (!carregado) return;
@@ -477,8 +530,10 @@
     const prox = T.filter((t) => t.reuIni && (t.reuFim || t.reuIni) >= agora && t.status !== ST.CANCELADO && t.status !== ST.RESOLVIDO).sort((a, b) => a.reuIni - b.reuIni).slice(0, 6);
     $("#chProxReu").innerHTML = prox.length ? prox.map((t) => `<div class="ch-item" data-chreu="${esc(t.id)}"><div><b>${esc(t.sol.nome)} · ${esc(t.titulo)}</b><span class="sub">${esc(textoHorario(t))}</span></div>${reuEstado(t) === "confirmada" ? '<span class="pill ac">Confirmada</span>' : '<span class="pill wa">A confirmar</span>'}</div>`).join("") : '<div class="empty">Nenhuma reunião marcada.</div>';
     $("#chUltimos").innerHTML = [...T].sort((a, b) => b.criado - a.criado).slice(0, 8).map((t) => itemLista(t, stPill(t))).join("") || '<div class="empty">Nenhum chamado ainda.</div>';
+    /* AVALIAÇÃO DESATIVADA: lista "Últimas avaliações"
     const aval = avaliados.sort((a, b) => (b.modificado || 0) - (a.modificado || 0)).slice(0, 6);
     $("#chAval").innerHTML = aval.length ? aval.map((t) => `<div class="ch-item" data-chid="${esc(t.id)}"><div><b>${esc(t.sol.nome)} · ${esc(t.numero)}</b><span class="sub">${esc(t.comentarioAval || t.titulo)}</span></div><span class="ch-stars">${estrelas(t.avaliacao)}</span></div>`).join("") : '<div class="empty">Nenhuma avaliação ainda.</div>';
+    */
   }
 
   /* ---------- modal do chamado ---------- */
@@ -809,10 +864,9 @@
     if ((x = el("[data-chreuacao]"))) return acaoReuniao(x.dataset.chreuacao);
     if ((x = el("[data-chreu]"))) { e.preventDefault(); return abrirReuniao(x.dataset.chreu); }
     if ((x = el("[data-chc]"))) { x.checked ? SEL.add(x.dataset.chc) : SEL.delete(x.dataset.chc); e.stopPropagation(); return telaSolicitacoes(); }
-    if ((x = el("#chAll"))) { visiveis.forEach((t) => (x.checked ? SEL.add(t.id) : SEL.delete(t.id))); return telaSolicitacoes(); }
+    if ((x = el("[data-chkp]"))) { flt.pri = flt.pri === x.dataset.chkp ? "" : x.dataset.chkp; return telaSolicitacoes(); }
     if ((x = el("[data-chid]"))) return abrir(x.dataset.chid);
     if ((x = el("[data-chv]"))) { flt.v = x.dataset.chv; SEL.clear(); return telaSolicitacoes(); }
-    if ((x = el("[data-chs]"))) { ord.dir = ord.k === x.dataset.chs ? -ord.dir : x.dataset.chs === "sla" || x.dataset.chs === "tit" || x.dataset.chs === "sol" ? 1 : -1; ord.k = x.dataset.chs; return telaSolicitacoes(); }
     if ((x = el("[data-chk]"))) { const k = x.dataset.chk; if (k === "reunioes") { reuView = "pendentes"; return go("chreu"); } return irPara({ v: k }); }
     if ((x = el("[data-chrv]"))) { reuView = x.dataset.chrv; return telaReunioes(); }
     if ((x = el("#chTrendRange button"))) { periodo = +x.dataset.d; return telaDashboard(); }
@@ -836,7 +890,7 @@
     if (el("#chRefresh")) return carregar();
     if (el("#chExp")) return exportar();
     if (el("#chMs")) return conectar();
-    if (el("#chClr")) { Object.assign(flt, { q: "", tipo: "", cat: "", pri: "", st: "", resp: "", orig: "", de: "", ate: "" }); return telaSolicitacoes(); }
+    if (el("#chClr")) { Object.assign(flt, { q: "", tipo: "", cat: "", pri: "", resp: "", orig: "", de: "", ate: "", enc: "30" }); return telaSolicitacoes(); }
     if (el("#chBcl")) { SEL.clear(); return telaSolicitacoes(); }
     if (el("#chBAssumir")) return emLote({ resp: me() }, `Assumir (responsável: ${me()})`);
   });
@@ -846,7 +900,7 @@
   });
   document.addEventListener("change", (e) => {
     const t = e.target;
-    const mapa = { chFTipo: "tipo", chFCat: "cat", chFPri: "pri", chFSt: "st", chFResp: "resp", chFOrig: "orig", chFDe: "de", chFAte: "ate" };
+    const mapa = { chFTipo: "tipo", chFCat: "cat", chFPri: "pri", chFResp: "resp", chFOrig: "orig", chFDe: "de", chFAte: "ate", chFEnc: "enc" };
     if (mapa[t.id]) { flt[mapa[t.id]] = t.value; return telaSolicitacoes(); }
     if (t.id === "chBResp" && t.value) return emLote({ resp: t.value === "__none" ? "" : t.value }, t.value === "__none" ? "Tirar o responsável" : `Atribuir a ${t.value}`);
     if (t.id === "chBSt" && t.value) return emLote({ status: t.value }, `Mudar status para ${STATUS[t.value]}`);
@@ -877,6 +931,36 @@
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     if (e.key === "ArrowLeft") document.querySelector('[data-chnav="-1"]:not([disabled])')?.click();
     if (e.key === "ArrowRight") document.querySelector('[data-chnav="1"]:not([disabled])')?.click();
+  });
+  /* ---------- arrastar cards no quadro ---------- */
+  document.addEventListener("dragstart", (e) => {
+    const c = e.target.closest?.("[data-kbid]");
+    if (!c) return;
+    arrastando = c.dataset.kbid;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", arrastando);
+    requestAnimationFrame(() => c.classList.add("arrastando"));
+    document.querySelector("#chKb")?.classList.add("arrastando");
+  });
+  document.addEventListener("dragend", () => {
+    arrastando = null;
+    document.querySelectorAll(".kb-card.arrastando, .kb-col.sobre, #chKb.arrastando").forEach((x) => x.classList.remove("arrastando", "sobre"));
+  });
+  document.addEventListener("dragover", (e) => {
+    const col = arrastando && e.target.closest?.("[data-kbst]");
+    if (!col) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    document.querySelectorAll(".kb-col.sobre").forEach((x) => x !== col && x.classList.remove("sobre"));
+    col.classList.add("sobre");
+  });
+  document.addEventListener("drop", (e) => {
+    const col = arrastando && e.target.closest?.("[data-kbst]");
+    if (!col) return;
+    e.preventDefault();
+    const id = arrastando;
+    col.classList.remove("sobre");
+    moverPara(id, +col.dataset.kbst);
   });
   // abre o calendário ao clicar em qualquer parte dos campos de data
   document.addEventListener("click", (e) => {

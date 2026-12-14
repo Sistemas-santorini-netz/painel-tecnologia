@@ -1,0 +1,16 @@
+{
+  "pastaPublicacao": "Inventario TI - publicado",
+  "arquivos": [
+    "index.html",
+    "auth-redirect.html",
+    "style.css",
+    "favicon.svg",
+    "app.js",
+    "planta.js",
+    "chamados.js",
+    "chamados-dataverse.js",
+    "runtime-config.js",
+    "firebase-assets.js",
+    "supabase-assets.js"
+  ]
+}

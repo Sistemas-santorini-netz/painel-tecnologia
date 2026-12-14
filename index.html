@@ -245,9 +245,11 @@
             <div class="card"><h3>Precisam de atenção</h3><div class="list" id="chAtencao"></div></div>
             <div class="card"><h3>Próximas reuniões</h3><div class="list" id="chProxReu"></div></div>
           </div>
-          <div class="grid">
+          <div class="grid" style="grid-template-columns: 1fr">
             <div class="card"><h3>Últimos chamados</h3><div class="list" id="chUltimos"></div></div>
+            <!-- AVALIAÇÃO DESATIVADA: para voltar, tire este comentário e o style acima.
             <div class="card"><h3>Últimas avaliações</h3><div class="list" id="chAval"></div></div>
+            -->
           </div>
         </section>
 
@@ -258,10 +260,9 @@
               <input id="chQ" placeholder="Buscar por nº, assunto, solicitante, sistema, descrição…" />
               <select id="chFTipo"></select
               ><select id="chFCat"></select
-              ><select id="chFPri"></select
-              ><select id="chFSt"></select
               ><select id="chFResp"></select
-              ><select id="chFOrig"></select>
+              ><select id="chFOrig"></select
+              ><select id="chFEnc" title="Quantos dias de resolvidos e cancelados mostrar"></select>
               <label class="ch-inline">De</label><input type="date" id="chFDe" class="ch-date" /><label class="ch-inline">até</label><input type="date" id="chFAte" class="ch-date" />
               <button class="btn" id="chClr">Limpar</button>
             </div>
@@ -273,13 +274,11 @@
               ><select id="chBPri"></select
               ><button class="btn" id="chBcl">Limpar seleção</button>
             </div>
-            <div class="sub" id="chCnt" style="margin-bottom: 8px"></div>
-            <div class="tw">
-              <table class="ch-table">
-                <thead id="chThead"></thead>
-                <tbody id="chTbody"></tbody>
-              </table>
+            <div class="kb-bar">
+              <div class="kb-leg" id="chPriLeg"></div>
+              <div class="sub" id="chCnt"></div>
             </div>
+            <div class="kb" id="chKb"></div>
           </div>
         </section>
 

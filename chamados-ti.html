@@ -247,9 +247,10 @@
   .ch-bloco { background:#f9fafb; border:1px solid #eef1f5; border-radius:10px; padding:12px 14px; margin-bottom:14px; white-space:pre-wrap; font-size:.93rem; }
   .ch-bloco-ti { background:#e8eef8; border-color:#c9d6ec; }
   .ch-bloco-titulo { font-weight:600; font-size:.9rem; margin-bottom:6px; display:flex; align-items:center; gap:6px; }
+  /* AVALIAÇÃO DESATIVADA (estrelas e comentário após resolver). Para voltar, tire este comentário.
   .ch-estrelas { display:flex; gap:4px; }
   .ch-estrelas button { border:0; background:transparent; font-size:1.5rem; color:#cbd2dc; cursor:pointer; padding:0 2px; }
-  .ch-estrelas button.ativa { color:#f5b301; }
+  .ch-estrelas button.ativa { color:#f5b301; } */
 
   @media (max-width: 992px) { .ch-tipos { grid-template-columns:repeat(2, minmax(0,1fr)); } .fs-grade { grid-template-columns:repeat(2, minmax(0,1fr)); } .ch-dados { grid-template-columns:repeat(2, minmax(0,1fr)); } }
   @media (max-width: 576px) { .ch-tipos { grid-template-columns:1fr; } .fs-grade { grid-template-columns:1fr; } .fs-campo-largo { grid-column:auto; } .fs-acoes { width:100%; } .fs-acoes .fs-btn { flex:1; justify-content:center; } .ch-dados { grid-template-columns:1fr; } }
@@ -780,7 +781,7 @@
             <div class="fs-campo"><label>Tipo</label>${sel("tipo", TIPOS, "Todos")}</div>
             <div class="fs-campo"><label>Tema</label>${sel("categoria", CATEGORIAS, "Todos")}</div>
             <div class="fs-campo"><label>Status</label>${sel("status", listaStatus, "Todos")}</div>
-            <div class="fs-campo"><label>Urgência</label>${sel("prioridade", PRIORIDADES, "Todas")}</div>
+            ${/* URGÊNCIA OCULTA para o usuário (filtro). Para voltar: <div class="fs-campo"><label>Urgência</label>${sel("prioridade", PRIORIDADES, "Todas")}</div> */ ""}
             <div class="fs-campo fs-campo-largo">
               <label>Data de abertura</label>
               <div class="fs-periodo">${data("de")}<span>até</span>${data("ate")}</div>
@@ -832,7 +833,7 @@
         <div class="ch-tabela-wrapper">
           <table class="table table-bordered align-middle text-center">
             <thead><tr>
-              <th>Nº</th><th>Aberto em</th><th>Assunto</th><th>Tipo</th><th>Tema</th><th>Urgência</th><th>Status</th><th>Ações</th>
+              <th>Nº</th><th>Aberto em</th><th>Assunto</th><th>Tipo</th><th>Tema</th><!-- URGÊNCIA OCULTA: <th>Urgência</th> --><th>Status</th><th>Ações</th>
             </tr></thead>
             <tbody>
               ${lista.map(c => {
@@ -846,7 +847,7 @@
                   <td class="ch-assunto"><strong>${escapeHtml(c.crf9e_titulo || "")}</strong><small>${escapeHtml(resumo)}</small></td>
                   <td>${escapeHtml(rotulo(TIPOS, c.crf9e_tipo))}</td>
                   <td>${escapeHtml(rotulo(CATEGORIAS, c.crf9e_categoria))}</td>
-                  <td>${pr ? `<span class="badge bg-${pr.cor}">${pr.label}</span>` : ""}</td>
+                  ${/* URGÊNCIA OCULTA (coluna). Para voltar: <td>${pr ? `<span class="badge bg-${pr.cor}">${pr.label}</span>` : ""}</td> */ ""}
                   <td><span class="badge bg-${st.cor}">${st.label}</span></td>
                   <td>
                     <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle btn-ver-chamado" data-id="${c[CONFIG.idField]}"
@@ -915,7 +916,7 @@
         <div class="ch-dados">
           ${dado("Tipo", escapeHtml(rotulo(TIPOS, c.crf9e_tipo)))}
           ${dado("Tema", escapeHtml(rotulo(CATEGORIAS, c.crf9e_categoria)))}
-          ${dado("Urgência", pr ? `<span class="badge bg-${pr.cor}">${pr.label}</span>` : "")}
+          ${/* URGÊNCIA OCULTA (janela do chamado). Para voltar: dado("Urgência", pr ? `<span class="badge bg-${pr.cor}">${pr.label}</span>` : "") */ ""}
           ${dado("Quando aconteceu", escapeHtml(formatarDataHoraBR(c.crf9e_dataocorrencia)))}
           ${dado("Frequência", escapeHtml(rotulo(FREQUENCIAS, c.crf9e_frequencia)))}
           ${dado("Quem é afetado", escapeHtml(rotulo(IMPACTOS, c.crf9e_impacto)))}
@@ -934,6 +935,9 @@
                  <div class="ch-bloco ch-bloco-ti">${escapeHtml(c.crf9e_respostati)}</div>`;
       }
 
+      /* AVALIAÇÃO DESATIVADA: estrelas e comentário depois que o chamado é resolvido.
+         Para voltar a pedir a avaliação, tire este comentário, o da chamada ligarAvaliacao(c) logo abaixo,
+         o da função ligarAvaliacao e o do estilo .ch-estrelas.
       if (c.crf9e_status === STATUS_RESOLVIDO) {
         if (c.crf9e_avaliacao) {
           html += `<div class="ch-bloco-titulo">Sua avaliação</div>
@@ -948,6 +952,7 @@
             </div>`;
         }
       }
+      */
 
       html += `<div id="mensagemModal"></div>`;
 
@@ -963,7 +968,7 @@
       el("btnFecharModalChamado").focus();
 
       el("btnCancelarChamado")?.addEventListener("click", () => cancelarChamado(c));
-      ligarAvaliacao(c);
+      // ligarAvaliacao(c); // AVALIAÇÃO DESATIVADA
     }
 
     function fecharModalChamado() {
@@ -992,6 +997,7 @@
       }
     }
 
+    /* AVALIAÇÃO DESATIVADA: grava a nota (1 a 5) e o comentário do usuário.
     function ligarAvaliacao(c) {
       const grupo = el("estrelasAvaliacao");
       if (!grupo) return;
@@ -1021,6 +1027,7 @@
         }
       });
     }
+    */
 
     // =========================
     // INICIALIZAÇÃO

@@ -1,11 +1,31 @@
 # Inventário TI como programa (.exe)
 
-O `InventarioTI.exe` abre o mesmo site numa janela própria, sem depender do GitHub Pages.
-Por dentro ele liga um servidor local em `http://127.0.0.1:5501`, que é um dos endereços liberados no login Microsoft (painel de Chamados) e no Firebase.
+O `InventarioTI.exe` abre o site numa janela própria. Ele lê o site da pasta **"Inventario TI - publicado"** do OneDrive, que cada computador mantém sincronizada, e serve em `http://127.0.0.1:5501` (endereço liberado no login Microsoft e no Firebase). Não depende do GitHub.
 
-## Gerar ou atualizar o .exe
+## Publicar uma versão nova
 
-Depois de mudar qualquer arquivo do site, rode na pasta do projeto:
+Depois de mudar e testar o site (Live Server), rode na pasta do projeto:
+
+```
+node desktop/publicar.mjs
+```
+
+Ele copia só os arquivos do site (lista em `desktop/arquivos-site.json`, nunca o `.env`) para a pasta do OneDrive. Em segundos o OneDrive leva para os outros computadores, e quem estiver com o programa aberto vê o aviso **"Nova versão do Inventário disponível · Recarregar"**. Quem abrir depois já abre na versão nova. O título da janela mostra a data da versão.
+
+O que você muda no projeto só chega aos outros quando roda o publicar.
+
+## Instalar em outro computador (ex.: Matheus)
+
+1. Compartilhe com a pessoa a pasta "Inventario TI - publicado" do seu OneDrive (no OneDrive, botão direito → Compartilhar). Basta permissão de leitura.
+2. A pessoa abre o OneDrive no navegador → **Compartilhados** → na pasta, **Adicionar atalho a Meus arquivos**. A pasta passa a sincronizar no computador dela.
+3. Mande o `InventarioTI.exe` uma vez. Ele acha a pasta sozinho. Se não achar (o título diz "cópia interna"), use o menu **Site → Escolher pasta do site no OneDrive…** (aperte Alt se o menu estiver escondido).
+4. Dica: no Explorador, botão direito na pasta → **Sempre manter neste dispositivo**, para funcionar mesmo sem internet.
+
+Se a pasta não existir no computador, o programa abre a cópia do site que vai dentro do .exe (do dia em que o .exe foi gerado).
+
+## Gerar o .exe
+
+Rode na pasta do projeto:
 
 ```
 node desktop/build.mjs
@@ -31,6 +51,8 @@ C="$LOCALAPPDATA/electron-builder/Cache/winCodeSign"; "$HOME/.inventario-ti-buil
 ## Arquivos
 
 - `desktop/main.js`: a janela e o servidor local (só serve os arquivos do site, nunca o `.env`).
+- `desktop/publicar.mjs`: publica o site na pasta do OneDrive.
+- `desktop/arquivos-site.json`: nome da pasta de publicação e lista dos arquivos do site.
 - `desktop/build.mjs`: monta o .exe.
 - `desktop/icon.png`: ícone do programa.
-- `package.json`: versão e lista de arquivos que vão dentro do .exe. Se criar um arquivo novo no site, adicione aqui e em `ARQUIVOS` no `main.js`.
+- `package.json`: versão e lista de arquivos que vão dentro do .exe. Se criar um arquivo novo no site, adicione aqui e em `desktop/arquivos-site.json`, e gere um .exe novo.
