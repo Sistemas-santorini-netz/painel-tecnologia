@@ -26,7 +26,7 @@ Enquanto a conexão não estiver configurada, o painel abre em **modo demonstra�
      - `http://localhost:5501/auth-redirect.html` (para testar no computador com o Live Server)
    - Permissões de API: **Dynamics CRM → user_impersonation** (delegada). Se a empresa não deixar o usuário consentir sozinho, o admin precisa clicar em "Conceder consentimento do administrador".
    - Anote o **ID do aplicativo (cliente)** e o **ID do diretório (locatário)**.
-2. **Dar acesso aos dados**: cada pessoa da TI precisa ser usuário do ambiente CSC Prod, com um perfil de segurança que tenha, na tabela *SolicitacoesChamado*, permissão de **Ler** e **Gravar** (nível Organização) e, na tabela *Contato*, permissão de **Ler**. Se o perfil não existir, crie um "TI - Chamados" só com isso.
+2. **Dar acesso aos dados**: cada pessoa da TI precisa ser usuário do ambiente CSC Prod, com um perfil de segurança que tenha, na tabela *SolicitacoesChamado*, permissão de **Ler** e **Gravar** (nível Organização) e, na tabela *Contato*, permissão de **Ler**. O perfil "TI - Chamados" já existe no CSC Prod (criado em 17/12/2026, já atribuído ao Matheus): para uma pessoa nova da TI, basta atribuir esse perfil ao usuário dela.
 3. **Licença**: para usar a Web API do Dataverse, a pessoa precisa de uma licença que dê acesso ao Dataverse (Power Apps ou Dynamics). Confirme com o admin quem da TI já tem.
 
 ## Depois do registro
@@ -47,6 +47,7 @@ Enquanto a conexão não estiver configurada, o painel abre em **modo demonstra�
 | Status, prioridade, responsável | `crf9e_status`, `crf9e_prioridade`, `crf9e_responsavel` |
 | Resolver | `crf9e_status` = Resolvido + `crf9e_dataresolucao` |
 | Responder ao usuário (aparece no portal) | `crf9e_respostati`: cada resposta entra no topo, com data e autor |
+| Resposta do usuário pelo portal (só quando o status é "Aguardando você"; volta o chamado para Em atendimento) | `crf9e_mensagensusuario` (criada em 17/12/2026, liberada no site setting `Webapi/crf9e_solicitacaochamado/fields`): mesmo formato, mais nova no topo. Coluna separada para o portal nunca regravar a da TI |
 | Nota interna e histórico de alterações (só a TI vê) | `crf9e_observacaointerna`: cada linha entra no topo, com data e autor |
 | Confirmar reunião | `crf9e_dataconversa`, `crf9e_dataconversafim` (30 min), `crf9e_formatoconversa`, `crf9e_status` = Conversa agendada |
 

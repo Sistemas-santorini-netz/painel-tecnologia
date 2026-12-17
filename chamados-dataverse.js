@@ -11,7 +11,7 @@
     ID, "crf9e_numerochamado", "crf9e_titulo", "crf9e_tipo", "crf9e_categoria", "crf9e_descricao",
     "crf9e_dataocorrencia", "crf9e_prioridade", "crf9e_impacto", "crf9e_frequencia", "crf9e_sistemaafetado",
     "crf9e_querconversar", "crf9e_dataconversa", "crf9e_dataconversafim", "crf9e_formatoconversa",
-    "crf9e_status", "crf9e_responsavel", "crf9e_respostati", "crf9e_observacaointerna", "crf9e_dataresolucao",
+    "crf9e_status", "crf9e_responsavel", "crf9e_respostati", "crf9e_mensagensusuario", "crf9e_observacaointerna", "crf9e_dataresolucao",
     "crf9e_avaliacao", "crf9e_comentarioavaliacao", "crf9e_origem", "crf9e_anexo_name", "crf9e_telefone",
     "createdon", "modifiedon",
   ];
@@ -188,6 +188,7 @@
       crf9e_status: 223870000 + st,
       crf9e_responsavel: resp,
       crf9e_respostati: st >= 2 && st !== 6 ? `${fmt(criado + 3 * H)} · ${resp || equipe[0]}\nRecebemos seu chamado e já estamos analisando.` : null,
+      crf9e_mensagensusuario: st === 2 && i % 2 === 0 ? `${fmt(criado + 5 * H)} · ${nome}\nSegue o print que vocês pediram. Continua acontecendo.` : null,
       crf9e_observacaointerna: st >= 1 ? `${fmt(criado + 2 * H)} · ${resp || equipe[0]}\nStatus: Aberto → ${["Aberto", "Em análise", "Em atendimento", "Aguardando você", "Conversa agendada", "Resolvido", "Cancelado"][st]}` : null,
       crf9e_dataresolucao: resolvido ? iso(resolvido) : null,
       crf9e_avaliacao: st === 5 && i % 2 ? 3 + (i % 3) : null,

@@ -113,6 +113,7 @@
       origem: ORIGENS[r.crf9e_origem] || "Portal",
       resp: String(r.crf9e_responsavel || "").trim(),
       resposta: r.crf9e_respostati || "",
+      msgUsuario: r.crf9e_mensagensusuario || "", // respostas do usuário pelo portal (coluna própria)
       notas: r.crf9e_observacaointerna || "",
       resolvidoEm: dt(r.crf9e_dataresolucao),
       avaliacao: r.crf9e_avaliacao || null,
@@ -123,6 +124,10 @@
       sol: { nome: nomePessoa(sol), email: sol.emailaddress1 || "" },
     };
     t.aberto = t.status !== ST.RESOLVIDO && t.status !== ST.CANCELADO;
+    // "usuário respondeu": a mensagem mais nova dele é mais recente que a última resposta da TI
+    const ultUser = lerEntradas(t.msgUsuario, "user")[0]?.d, ultTi = lerEntradas(t.resposta, "resp")[0]?.d;
+    t.ultimaMsgUsuario = ultUser || null;
+    t.respondeu = t.aberto && Boolean(ultUser) && (!ultTi || ultUser > ultTi);
     t.slaH = SLA_HORAS[t.pri] || SLA_PADRAO;
     t.prazo = new Date(+t.criado + t.slaH * H);
     t.sla = slaInfo(t);
@@ -191,11 +196,15 @@
     if (!silencioso) $("#chSync") && ($("#chSync").textContent = "Carregando…");
     try {
       const antes = new Set(T.map((t) => t.id));
+      const msgAntes = new Map(T.map((t) => [t.id, +(t.ultimaMsgUsuario || 0)]));
       T = (await api.listar()).map(norm);
       if (carregado) {
         const novos = T.filter((t) => !antes.has(t.id));
         if (novos.length === 1) toast(`Novo chamado ${novos[0].numero}: ${novos[0].titulo}`);
         else if (novos.length > 1) toast(`${novos.length} chamados novos`);
+        const responderam = T.filter((t) => antes.has(t.id) && t.ultimaMsgUsuario && +t.ultimaMsgUsuario > (msgAntes.get(t.id) || 0));
+        if (responderam.length === 1) toast(`${responderam[0].numero}: o usuário respondeu`);
+        else if (responderam.length > 1) toast(`${responderam.length} usuários responderam`);
       }
       carregado = true;
       erro = null;
@@ -305,7 +314,7 @@
     const ate = flt.ate ? new Date(flt.ate + "T23:59:59") : null;
     const corte = flt.enc ? Date.now() - +flt.enc * 864e5 : 0;
     return T.filter((t) => view[2](t)
-      && (!q || [t.numero, t.titulo, t.sol.nome, t.sol.email, t.sistema, t.desc, t.resp].join(" ").toLowerCase().includes(q))
+      && (!q || [t.numero, t.titulo, t.sol.nome, t.sol.email, t.sistema, t.desc, t.resp, t.msgUsuario].join(" ").toLowerCase().includes(q))
       && (!flt.tipo || String(t.tipo) === flt.tipo)
       && (!flt.cat || String(t.cat) === flt.cat)
       && (!flt.pri || (flt.pri === "none" ? t.pri == null : String(t.pri) === flt.pri))
@@ -344,9 +353,10 @@
   function cardKanban(t) {
     const iniciais = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
     const sla = t.aberto && t.status !== ST.AGUARDANDO && t.sla.txt !== "—" && (t.sla.cls === "er" || t.sla.cls === "wa") ? `<span class="pill ${t.sla.cls}">${esc(t.sla.txt)}</span>` : "";
-    return `<article class="kb-card ${t.pri == null ? "kb-sem-pri" : PRI_CLS[t.pri]} ${t.atrasado ? "atrasado" : ""} ${t.status === ST.ABERTO && !vistos.has(t.id) ? "nao-lido" : ""} ${SEL.has(t.id) ? "sel" : ""}" draggable="true" data-chid="${esc(t.id)}" data-kbid="${esc(t.id)}">
-      <div class="kb-top">${priChip(t)}<input type="checkbox" class="kb-ck" data-chc="${esc(t.id)}" ${SEL.has(t.id) ? "checked" : ""} title="Selecionar"></div>
+    return `<article class="kb-card ${t.pri == null ? "kb-sem-pri" : PRI_CLS[t.pri]} ${t.atrasado ? "atrasado" : ""} ${t.status === ST.ABERTO && !vistos.has(t.id) ? "nao-lido" : ""} ${SEL.has(t.id) ? "sel" : ""}" draggable="true" data-chid="${esc(t.id)}" data-kbid="${esc(t.id)}" title="${t.pri == null ? "Sem prioridade" : "Prioridade " + esc(PRIORIDADES[t.pri])}">
+      <input type="checkbox" class="kb-ck" data-chc="${esc(t.id)}" ${SEL.has(t.id) ? "checked" : ""} title="Selecionar">
       <b class="kb-tit">${esc(t.titulo)}</b>
+      ${t.pri == null || t.respondeu ? `<div class="kb-top">${t.pri == null ? priChip(t) : ""}${t.respondeu ? '<span class="kb-respondeu"><i class="fa-solid fa-reply"></i>Usuário respondeu</span>' : ""}</div>` : "" /* prioridade aparece só pela cor da lateral do card */}
       <div class="kb-sol"><i class="fa-solid fa-user"></i>${esc(t.sol.nome)}</div>
       <div class="kb-tags"><span title="Tipo"><i class="fa-solid fa-tag"></i>${esc(TIPOS[t.tipo] || "—")}</span><span title="Tema"><i class="fa-solid fa-layer-group"></i>${esc(CATEGORIAS[t.cat] || "—")}</span></div>
       <div class="kb-foot"><span title="${esc(fdt(t.criado))}"><i class="fa-regular fa-calendar"></i>${esc(t.criado.toLocaleDateString("pt-BR"))}</span><span class="sub">${esc(t.numero)}</span>${t.querConversar ? '<i class="fa-solid fa-video" title="Pediu reunião"></i>' : ""}${t.anexo ? '<i class="fa-solid fa-paperclip" title="Tem anexo"></i>' : ""}${sla}<span class="kb-resp" title="${t.resp ? "Responsável: " + esc(t.resp) : "Sem responsável"}">${t.resp ? esc(iniciais(t.resp)) : "—"}</span></div>
@@ -541,6 +551,7 @@
     const ev = [
       { d: t.criado, autor: t.sol.nome, tipo: "user", titulo: `Abriu o chamado pelo ${t.origem}`, txt: t.querConversar && t.reuIni ? "Pediu reunião: " + textoHorario(t) : "" },
       ...lerEntradas(t.resposta, "resp").map((e) => ({ ...e, titulo: "Resposta ao usuário" })),
+      ...lerEntradas(t.msgUsuario, "user").map((e) => ({ ...e, titulo: "Mensagem do usuário" })),
       ...lerEntradas(t.notas, "nota").map((e) => ({ ...e, titulo: e.tipo === "sis" ? "Alteração" : "Nota interna" })),
     ];
     if (t.avaliacao) ev.push({ d: t.modificado, autor: t.sol.nome, tipo: "ok", titulo: "Avaliou o atendimento", txt: estrelas(t.avaliacao) + (t.comentarioAval ? "\n" + t.comentarioAval : "") });
@@ -560,6 +571,8 @@
     const pos = lst.findIndex((x) => x.id === id);
     const dado = (rotulo, valor) => `<div><span>${rotulo}</span>${valor || '<span class="sub">—</span>'}</div>`;
     const respAtual = equipe();
+    // Trello: abre "Criar um cartão" já com título e descrição (sem número do chamado nem solicitante); a pessoa escolhe o quadro/lista e clica em Adicionar
+    const trello = `https://trello.com/add-card?mode=popup&name=${encodeURIComponent(t.titulo || "")}&desc=${encodeURIComponent(t.desc || "")}`;
     const teamsChat = t.sol.email ? `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(t.sol.email)}&message=${encodeURIComponent(`Oi! Sobre o chamado ${t.numero} (${t.titulo}):`)}` : "";
     $("#chMb").innerHTML = `
       <div class="ch-mhead">
@@ -604,6 +617,8 @@
           ${t.resp !== me() && t.aberto ? `<button class="btn" data-chacao="assumir">Assumir chamado</button>` : ""}
           ${t.aberto ? `<button class="btn pri" data-chacao="resolver">Resolver chamado</button><button class="btn" data-chacao="aguardar">Aguardando usuário</button>` : `<button class="btn" data-chacao="reabrir">Reabrir chamado</button>`}
           ${t.avaliacao ? `<div><label>Avaliação do usuário</label><div class="ch-stars" style="font-size:18px">${estrelas(t.avaliacao)}</div>${t.comentarioAval ? `<div class="sub">${esc(t.comentarioAval)}</div>` : ""}</div>` : ""}
+          <div><label>Levar para o Trello</label>
+            <div class="row" style="flex-wrap:nowrap"><a class="btn" style="text-align:center;text-decoration:none" href="${esc(trello)}" target="_blank" rel="noopener" title="Abre o Trello com título e descrição preenchidos. Escolha o quadro NETZ Projetos e clique em Adicionar.">Criar projeto</a><a class="btn" style="text-align:center;text-decoration:none" href="${esc(trello)}" target="_blank" rel="noopener" title="Abre o Trello com título e descrição preenchidos. Escolha o quadro NETZ Incidentes e clique em Adicionar.">Criar incidente</a></div></div>
           <div><label>Falar com ${esc(t.sol.nome.split(" ")[0] || "o usuário")}</label>
             <div class="row" style="flex-wrap:nowrap">${teamsChat ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(teamsChat)}" target="_blank" rel="noopener">Chat no Teams</a>` : ""}${t.sol.email ? `<a class="btn" style="text-align:center;text-decoration:none" href="mailto:${esc(t.sol.email)}?subject=${encodeURIComponent(t.numero + " · " + t.titulo)}">E-mail</a>` : ""}</div></div>
           <div class="sub">Atualizado ${esc(rel(t.modificado))}${t.modificado ? " · " + esc(fdt(t.modificado)) : ""}</div>
