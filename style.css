@@ -1103,6 +1103,7 @@ td.ck {
 }
 .ch-dot.pend { background: #d97706; }
 .ch-dot.conf { background: #5b5bf0; }
+.ch-dot.feita { background: #16a34a; }
 .ch-dot.faixa { background: repeating-linear-gradient(45deg, #d9770655 0 3px, transparent 3px 6px); border: 1px solid #d97706; }
 .ch-cal {
   display: grid;
@@ -1159,6 +1160,9 @@ td.ck {
 }
 .ch-ev-cal.pend {
   background: #d97706;
+}
+.ch-ev-cal.feita {
+  background: #16a34a;
 }
 .ch-ev-cal.faixa {
   background: repeating-linear-gradient(45deg, #d9770633 0 6px, #d977061a 6px 12px);

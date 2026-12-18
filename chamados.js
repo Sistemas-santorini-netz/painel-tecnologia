@@ -128,6 +128,10 @@
     const ultUser = lerEntradas(t.msgUsuario, "user")[0]?.d, ultTi = lerEntradas(t.resposta, "resp")[0]?.d;
     t.ultimaMsgUsuario = ultUser || null;
     t.respondeu = t.aberto && Boolean(ultUser) && (!ultTi || ultUser > ultTi);
+    // reunião feita: o histórico interno tem "Reunião: realizada" mais novo que o último "Reunião: confirmada" (reagendar desfaz)
+    const notasEv = lerEntradas(t.notas, "nota"), achar = (txt) => notasEv.find((e) => e.linhas.some((l) => l.startsWith(txt)))?.d;
+    const feitaEm = achar("Reunião: realizada"), confEm = achar("Reunião: confirmada");
+    t.reuFeita = Boolean(feitaEm) && (!confEm || feitaEm >= confEm);
     t.slaH = SLA_HORAS[t.pri] || SLA_PADRAO;
     t.prazo = new Date(+t.criado + t.slaH * H);
     t.sla = slaInfo(t);
@@ -205,6 +209,7 @@
         const responderam = T.filter((t) => antes.has(t.id) && t.ultimaMsgUsuario && +t.ultimaMsgUsuario > (msgAntes.get(t.id) || 0));
         if (responderam.length === 1) toast(`${responderam[0].numero}: o usuário respondeu`);
         else if (responderam.length > 1) toast(`${responderam.length} usuários responderam`);
+        avisar(novos, responderam);
       }
       carregado = true;
       erro = null;
@@ -220,6 +225,54 @@
     badges();
     if (String(tab).startsWith("ch")) render(tab);
   }
+  /* ---------- avisos (enquanto o fluxo do Teams está desligado) ----------
+     Com o painel aberto (mesmo minimizado): aviso do Windows, som e "(N)" no título da janela/aba. */
+  let naoVistosTitulo = 0;
+  const TITULO = document.title;
+  function pedirPermissaoAviso() {
+    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+  }
+  document.addEventListener("click", pedirPermissaoAviso, { once: true });
+  function bip() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18].forEach((d, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = i ? 1046 : 784;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + d);
+        g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + d + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + d + 0.16);
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + d);
+        o.stop(ctx.currentTime + d + 0.17);
+      });
+      setTimeout(() => ctx.close(), 800);
+    } catch (_) {}
+  }
+  function notificar(titulo, corpo, id) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      const n = new Notification(titulo, { body: corpo, tag: "chamado-" + (id || Date.now()), icon: "favicon.svg" });
+      n.onclick = () => { window.focus(); n.close(); if (id) { go("chreq"); abrir(id); } };
+    } catch (_) {}
+  }
+  function avisar(novos, responderam) {
+    const total = novos.length + responderam.length;
+    if (!total) return;
+    bip();
+    if (novos.length === 1) notificar("Novo chamado " + novos[0].numero, `${novos[0].titulo}\n${novos[0].sol.nome}`, novos[0].id);
+    else if (novos.length > 1) notificar(`${novos.length} chamados novos`, novos.map((t) => t.numero + " · " + t.titulo).slice(0, 4).join("\n"));
+    if (responderam.length === 1) notificar(responderam[0].numero + ": o usuário respondeu", responderam[0].titulo, responderam[0].id);
+    else if (responderam.length > 1) notificar(`${responderam.length} usuários responderam`, responderam.map((t) => t.numero).join(", "));
+    if (document.hidden || !document.hasFocus()) {
+      naoVistosTitulo += total;
+      document.title = `(${naoVistosTitulo}) ${TITULO}`;
+    }
+  }
+  const limparTitulo = () => { if (naoVistosTitulo) { naoVistosTitulo = 0; document.title = TITULO; } };
+  window.addEventListener("focus", limparTitulo);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && document.hasFocus()) limparTitulo(); });
+
   function badges() {
     const novos = T.filter((t) => t.status === ST.ABERTO).length;
     const reu = T.filter((t) => reuEstado(t) === "pendente").length;
@@ -231,7 +284,8 @@
   function start() {
     atualizarBanner();
     if (!timer) {
-      timer = setInterval(() => { if (!document.hidden && (api.mode === "demo" || api.conectado())) carregar(true); }, 60000);
+      // busca a cada minuto mesmo minimizado (é o que faz o aviso chegar)
+      timer = setInterval(() => { if (api.mode === "demo" || api.conectado()) carregar(true); }, 60000);
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden && ultimaCarga && Date.now() - ultimaCarga > 60000 && api.conectado()) carregar(true);
       });
@@ -457,7 +511,7 @@
           },
         },
         scales: type === "doughnut" ? {} : {
-          x: { ticks: { color: tx, maxRotation: 0, autoSkip: true }, grid: { display: ho ? true : false, color: "#8883" }, beginAtZero: true },
+          x: { ticks: { color: tx, maxRotation: 0, autoSkip: true, ...(ho ? { precision: 0 } : {}) }, grid: { display: ho ? true : false, color: "#8883" }, beginAtZero: true },
           y: { ticks: { color: tx, precision: 0 }, grid: { display: !ho, color: "#8883" }, beginAtZero: true },
         },
       },
@@ -529,15 +583,22 @@
     const porResp = contar(abertos, (t) => t.resp || "Sem responsável");
     const kResp = Object.keys(porResp).sort((a, b) => porResp[b] - porResp[a]);
     mkChart("chC5", "bar", kResp, [{ data: kResp.map((k) => porResp[k]), label: "Abertos", backgroundColor: kResp.map((k) => (k === "Sem responsável" ? "#f59e0b" : "#8b5cf6")) }], (i) => irPara({ v: "abertos", resp: kResp[i] === "Sem responsável" ? "none" : kResp[i] }));
+    // chamados abertos por usuário (solicitante) no período: os 15 que mais abriram
+    const porUser = contar(doPeriodo, (t) => t.sol.nome || "(sem nome)");
+    const kUser = Object.keys(porUser).sort((a, b) => porUser[b] - porUser[a] || a.localeCompare(b, "pt-BR"));
+    const topUser = kUser.slice(0, 15);
+    if ($("#chC6box")) $("#chC6box").style.height = Math.max(180, topUser.length * 28 + 40) + "px";
+    mkChart("chC6", "bar", topUser, [{ data: topUser.map((k) => porUser[k]), label: "Chamados", color: "#5b5bf0" }], (i) => irPara({ q: topUser[i], de: ymd(new Date(ini)) }), { horizontal: true });
+    if ($("#chC6info")) $("#chC6info").textContent = kUser.length > topUser.length ? `Mostrando os ${topUser.length} que mais abriram chamados, de ${kUser.length} usuários. Clique numa barra para ver os chamados da pessoa.` : kUser.length ? "Clique numa barra para ver os chamados da pessoa." : "";
     document.querySelectorAll("#chdash .card h3").forEach((h) => {
-      if (/^Por (tipo|status|tema)/.test(h.textContent)) h.textContent = h.textContent.replace(/ \(.*\)$/, "") + ` (últimos ${periodo} dias)`;
+      if (/^Por (tipo|status|tema|usuário)/.test(h.textContent)) h.textContent = h.textContent.replace(/ \(.*\)$/, "") + ` (últimos ${periodo} dias)`;
     });
 
     // listas
     const peso = (t) => (t.atrasado ? 100 : 0) + (PRI_RANK[t.pri] || 0) * 10 + (!t.resp ? 8 : 0) + (t.pri == null ? 6 : 0) + (t.sla.cls === "wa" ? 20 : 0);
     const atencao = abertos.filter((t) => t.atrasado || t.sla.cls === "wa" || !t.resp || t.pri == null || t.pri === P + 3).sort((a, b) => peso(b) - peso(a)).slice(0, 8);
     $("#chAtencao").innerHTML = atencao.length ? atencao.map((t) => itemLista(t, `${priPill(t)} ${slaPill(t)}`)).join("") : '<div class="empty">Tudo em dia.</div>';
-    const prox = T.filter((t) => t.reuIni && (t.reuFim || t.reuIni) >= agora && t.status !== ST.CANCELADO && t.status !== ST.RESOLVIDO).sort((a, b) => a.reuIni - b.reuIni).slice(0, 6);
+    const prox = T.filter((t) => t.reuIni && (t.reuFim || t.reuIni) >= agora && t.status !== ST.CANCELADO && t.status !== ST.RESOLVIDO && !t.reuFeita).sort((a, b) => a.reuIni - b.reuIni).slice(0, 6);
     $("#chProxReu").innerHTML = prox.length ? prox.map((t) => `<div class="ch-item" data-chreu="${esc(t.id)}"><div><b>${esc(t.sol.nome)} · ${esc(t.titulo)}</b><span class="sub">${esc(textoHorario(t))}</span></div>${reuEstado(t) === "confirmada" ? '<span class="pill ac">Confirmada</span>' : '<span class="pill wa">A confirmar</span>'}</div>`).join("") : '<div class="empty">Nenhuma reunião marcada.</div>';
     $("#chUltimos").innerHTML = [...T].sort((a, b) => b.criado - a.criado).slice(0, 8).map((t) => itemLista(t, stPill(t))).join("") || '<div class="empty">Nenhum chamado ainda.</div>';
     /* AVALIAÇÃO DESATIVADA: lista "Últimas avaliações"
@@ -596,7 +657,7 @@
             ${dado("Origem", esc(t.origem))}${dado("Telefone", esc(t.telefone))}
             ${dado("Anexo", t.anexo ? `<a href="#" data-chanexo="${esc(t.id)}">${esc(t.anexo)}</a>` : "")}
           </div>
-          ${t.querConversar ? `<div class="ch-box"><div class="row" style="justify-content:space-between"><div><h3>Reunião pedida</h3><div>${esc(textoHorario(t))}</div><div class="sub">${reuEstado(t) === "confirmada" ? "Confirmada" : "Ainda não confirmada"}${t.formato != null ? " · " + esc(FORMATOS[t.formato]) : ""}</div></div><button class="btn ${reuEstado(t) === "pendente" ? "pri" : ""}" data-chreu="${esc(t.id)}">${reuEstado(t) === "pendente" ? "Confirmar horário" : "Ver reunião"}</button></div></div>` : ""}
+          ${t.querConversar ? `<div class="ch-box"><div class="row" style="justify-content:space-between"><div><h3>Reunião pedida</h3><div>${esc(textoHorario(t))}</div><div class="sub">${reuEstado(t) === "realizada" ? "Realizada" : reuEstado(t) === "confirmada" ? "Confirmada" : "Ainda não confirmada"}${t.formato != null ? " · " + esc(FORMATOS[t.formato]) : ""}</div></div><button class="btn ${reuEstado(t) === "pendente" ? "pri" : ""}" data-chreu="${esc(t.id)}">${reuEstado(t) === "pendente" ? "Confirmar horário" : "Ver reunião"}</button></div></div>` : ""}
           <div class="ch-box ch-compose ${modalModo === "nota" ? "nota" : ""}">
             <div class="seg ch-seg-mini"><button type="button" data-chmodo="resposta" class="${modalModo === "resposta" ? "on" : ""}">Responder ao usuário</button><button type="button" data-chmodo="nota" class="${modalModo === "nota" ? "on" : ""}">Nota interna</button></div>
             ${modalModo === "resposta" ? `<select id="chPronta"><option value="">Respostas prontas…</option>${RESPOSTAS_PRONTAS.map(([n], i) => `<option value="${i}">${esc(n)}</option>`).join("")}</select>` : ""}
@@ -681,6 +742,7 @@
   function reuEstado(t) {
     if (!t.querConversar || !t.reuIni) return "";
     if (t.status === ST.CANCELADO) return "cancelada";
+    if (t.reuFeita) return "realizada";
     if (t.status === ST.AGENDADA) return "confirmada";
     if (t.status === ST.RESOLVIDO) return "encerrada";
     return "pendente";
@@ -695,7 +757,7 @@
   const REU_VIEWS = [
     ["pendentes", "A confirmar", (t) => reuEstado(t) === "pendente"],
     ["confirmadas", "Confirmadas", (t) => reuEstado(t) === "confirmada" && reuFimDe(t) >= Date.now()],
-    ["passadas", "Passadas", (t) => (reuEstado(t) === "confirmada" && reuFimDe(t) < Date.now()) || reuEstado(t) === "encerrada"],
+    ["passadas", "Passadas", (t) => (reuEstado(t) === "confirmada" && reuFimDe(t) < Date.now()) || reuEstado(t) === "encerrada" || reuEstado(t) === "realizada"],
     ["todas", "Todas", (t) => Boolean(reuEstado(t))],
   ];
   function telaReunioes() {
@@ -724,7 +786,7 @@
       const n = Math.max(1, lanes.length);
       html += `<div class="ch-cal-dia ${k === hoje ? "hoje" : ""}">` + pos.map(({ t, a, b, l }) => {
         const est = reuEstado(t);
-        const cls = est === "confirmada" || est === "encerrada" ? "" : ehFaixa(t) ? "faixa" : "pend";
+        const cls = est === "realizada" ? "feita" : est === "confirmada" || est === "encerrada" ? "" : ehFaixa(t) ? "faixa" : "pend";
         return `<div class="ch-ev-cal ${cls}" data-chreu="${esc(t.id)}" title="${esc(t.numero + " · " + t.titulo + "\n" + textoHorario(t))}" style="top:${a * hh + 1}px;height:${Math.max(18, (b - a) * hh - 2)}px;left:calc(${(l * 100) / n}% + 3px);right:auto;width:calc(${100 / n}% - 6px)"><b>${hm(t.reuIni)}</b> ${esc(t.sol.nome.split(" ")[0])}<br>${esc(t.titulo)}</div>`;
       }).join("");
       const agora = new Date();
@@ -738,7 +800,7 @@
     const itens = T.filter(v[2]).sort((a, b) => (reuView === "passadas" ? b.reuIni - a.reuIni : a.reuIni - b.reuIni));
     $("#chReuList").innerHTML = !carregado ? '<div class="empty">Carregando…</div>' : itens.length ? itens.map((t) => {
       const passou = reuFimDe(t) < Date.now();
-      return `<div class="ch-item" data-chreu="${esc(t.id)}"><div class="ch-data-box"><span>${esc(t.reuIni.toLocaleDateString("pt-BR", { weekday: "short" }))}</span><b>${d2(t.reuIni.getDate())}</b><span>${esc(t.reuIni.toLocaleDateString("pt-BR", { month: "short" }))}</span></div><div style="min-width:0"><b>${esc(t.sol.nome)} · ${esc(t.titulo)}</b><span class="sub">${esc(ehFaixa(t) ? `livre das ${hm(t.reuIni)} às ${hm(reuFimDe(t))}` : `${hm(t.reuIni)} – ${hm(reuFimDe(t))}`)} · ${esc(t.numero)}</span></div>${reuEstado(t) === "pendente" ? (passou ? '<span class="pill er">Horário passou</span>' : '<span class="pill wa">A confirmar</span>') : reuEstado(t) === "confirmada" ? '<span class="pill ac">Confirmada</span>' : '<span class="pill ok">Encerrada</span>'}</div>`;
+      return `<div class="ch-item" data-chreu="${esc(t.id)}"><div class="ch-data-box"><span>${esc(t.reuIni.toLocaleDateString("pt-BR", { weekday: "short" }))}</span><b>${d2(t.reuIni.getDate())}</b><span>${esc(t.reuIni.toLocaleDateString("pt-BR", { month: "short" }))}</span></div><div style="min-width:0"><b>${esc(t.sol.nome)} · ${esc(t.titulo)}</b><span class="sub">${esc(ehFaixa(t) ? `livre das ${hm(t.reuIni)} às ${hm(reuFimDe(t))}` : `${hm(t.reuIni)} – ${hm(reuFimDe(t))}`)} · ${esc(t.numero)}</span></div>${reuEstado(t) === "pendente" ? (passou ? '<span class="pill er">Horário passou</span>' : '<span class="pill wa">A confirmar</span>') : reuEstado(t) === "confirmada" ? '<span class="pill ac">Confirmada</span>' : reuEstado(t) === "realizada" ? '<span class="pill ok">Realizada</span>' : '<span class="pill ok">Encerrada</span>'}</div>`;
     }).join("") : '<div class="empty">Nenhuma reunião aqui.</div>';
   }
   function slotsDoDia(dia, t) {
@@ -772,7 +834,7 @@
     $("#chMb").innerHTML = `
       <div class="ch-mhead">
         <div><div class="row"><b class="sub" style="font-size:13px">${esc(t.numero)}</b>${stPill(t)}</div>
-          <h2>${est === "confirmada" ? "Reunião confirmada" : est === "encerrada" ? "Reunião" : "Confirmar reunião"} · ${esc(t.sol.nome)}</h2>
+          <h2>${est === "confirmada" ? "Reunião confirmada" : est === "realizada" ? "Reunião realizada" : est === "encerrada" ? "Reunião" : "Confirmar reunião"} · ${esc(t.sol.nome)}</h2>
           <div class="sub">${esc(t.titulo)}</div></div>
         <div class="row" style="flex-wrap:nowrap"><button class="btn" data-chid="${esc(t.id)}">Abrir chamado</button><button class="btn" data-x="m4">✕</button></div>
       </div>

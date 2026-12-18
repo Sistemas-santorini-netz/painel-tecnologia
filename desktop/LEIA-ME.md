@@ -56,3 +56,8 @@ C="$LOCALAPPDATA/electron-builder/Cache/winCodeSign"; "$HOME/.inventario-ti-buil
 - `desktop/build.mjs`: monta o .exe.
 - `desktop/icon.png`: ícone do programa.
 - `package.json`: versão e lista de arquivos que vão dentro do .exe. Se criar um arquivo novo no site, adicione aqui e em `desktop/arquivos-site.json`, e gere um .exe novo.
+
+## Avisos de chamado novo (desde a 1.3.0)
+
+Com o programa aberto (mesmo minimizado), o painel confere os chamados a cada minuto. Quando chega chamado novo ou um usuário responde, aparece o pop-up do Windows, toca um som e o ícone pisca na barra de tarefas. Clicar no pop-up abre o chamado.
+O Windows só mostra o pop-up para programas com atalho no menu Iniciar: o programa cria sozinho o atalho "Inventário TI" ao abrir. Se o pop-up não aparecer, confira em Configurações > Sistema > Notificações se "Inventário TI" está ligado e se o modo Não incomodar está desligado.

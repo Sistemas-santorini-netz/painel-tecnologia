@@ -241,6 +241,9 @@
             <div class="card"><h3>Por tema</h3><div class="ch"><canvas id="chC4"></canvas></div></div>
             <div class="card"><h3>Carga por responsável (abertos)</h3><div class="ch"><canvas id="chC5"></canvas></div></div>
           </div>
+          <div class="grid" style="grid-template-columns: 1fr">
+            <div class="card"><h3>Por usuário</h3><div class="ch" id="chC6box"><canvas id="chC6"></canvas></div><div class="sub" id="chC6info"></div></div>
+          </div>
           <div class="grid">
             <div class="card"><h3>Precisam de atenção</h3><div class="list" id="chAtencao"></div></div>
             <div class="card"><h3>Próximas reuniões</h3><div class="list" id="chProxReu"></div></div>
@@ -287,7 +290,7 @@
             <div class="card">
               <div class="row" style="justify-content:space-between;margin-bottom:12px">
                 <div class="row"><button class="btn" id="chWkPrev" title="Semana anterior">‹</button><button class="btn" id="chWkHoje">Hoje</button><button class="btn" id="chWkNext" title="Próxima semana">›</button><b id="chWkLabel" style="margin-left:6px"></b></div>
-                <div class="row ch-legenda"><span><i class="ch-dot pend"></i>Pedida</span><span><i class="ch-dot conf"></i>Confirmada</span><span><i class="ch-dot faixa"></i>Intervalo livre</span></div>
+                <div class="row ch-legenda"><span><i class="ch-dot pend"></i>Pedida</span><span><i class="ch-dot conf"></i>Confirmada</span><span><i class="ch-dot feita"></i>Realizada</span><span><i class="ch-dot faixa"></i>Intervalo livre</span></div>
               </div>
               <div class="ch-cal" id="chCal"></div>
             </div>

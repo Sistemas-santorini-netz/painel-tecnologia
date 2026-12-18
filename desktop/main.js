@@ -12,6 +12,19 @@ const os = require("os");
 const path = require("path");
 const SITE = require("./arquivos-site.json");
 
+// Avisos do Windows (chamado novo / usuário respondeu): o Windows só mostra a notificação
+// se o programa tiver um AppUserModelID e um atalho no menu Iniciar com o mesmo ID.
+const APP_ID = "br.com.netz.inventarioti";
+if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+function garantirAtalhoIniciar() {
+  if (process.platform !== "win32") return;
+  try {
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath; // .exe portátil: caminho do arquivo que a pessoa abriu
+    const lnk = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Inventário TI.lnk");
+    shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "update" : "create", { target: exe, appUserModelId: APP_ID, description: "Inventário TI" });
+  } catch (_) {}
+}
+
 // O Electron põe o nome do programa ("InventárioTI/1.0.0") na identificação do navegador (User-Agent) e
 // manda o "á" como um byte que não é UTF-8 válido. O Supabase responde 500 "Something went wrong" a
 // qualquer pedido assim. Por isso a identificação fica só com letras sem acento.
@@ -153,7 +166,14 @@ function criarJanela() {
     backgroundColor: "#f4f6fb",
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  win.on("page-title-updated", (e) => e.preventDefault());
+  // o painel põe "(N) " no título quando chega chamado novo com a janela em segundo plano: repete na barra de tarefas e pisca
+  win.on("page-title-updated", (e, t) => {
+    e.preventDefault();
+    const m = /^\((\d+)\)\s/.exec(t || "");
+    win.setTitle(m ? `(${m[1]}) ${titulo()}` : titulo());
+    if (m && !win.isFocused()) win.flashFrame(true);
+  });
+  win.on("focus", () => win.flashFrame(false));
   win.webContents.on("did-finish-load", () => {
     versaoCarregada = lerVersao()?.publicadoEm || null;
     win.setTitle(titulo());
@@ -236,6 +256,7 @@ if (!app.requestSingleInstanceLock()) {
       return app.quit();
     }
     await session.defaultSession.clearCache().catch(() => {});
+    garantirAtalhoIniciar();
     janela = criarJanela();
     vigiarPasta();
   });

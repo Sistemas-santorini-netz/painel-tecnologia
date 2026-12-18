@@ -1,7 +1,7 @@
 {
   "name": "inventario-ti",
   "productName": "Inventário TI",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Inventário de ativos e painel de Chamados TI (versão desktop)",
   "private": true,
   "main": "desktop/main.js",
