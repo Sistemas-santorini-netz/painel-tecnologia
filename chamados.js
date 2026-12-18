@@ -132,6 +132,8 @@
     const notasEv = lerEntradas(t.notas, "nota"), achar = (txt) => notasEv.find((e) => e.linhas.some((l) => l.startsWith(txt)))?.d;
     const feitaEm = achar("Reunião: realizada"), confEm = achar("Reunião: confirmada");
     t.reuFeita = Boolean(feitaEm) && (!confEm || feitaEm >= confEm);
+    // envios ao Trello ficam no histórico interno como "Trello: projeto criado" / "Trello: incidente criado" (mais novo primeiro)
+    t.trello = notasEv.flatMap((e) => e.linhas.map((l) => /^Trello: (projeto|incidente) criado/.exec(l)).filter(Boolean).map((m) => ({ tipo: m[1], d: e.d, autor: e.autor })));
     t.slaH = SLA_HORAS[t.pri] || SLA_PADRAO;
     t.prazo = new Date(+t.criado + t.slaH * H);
     t.sla = slaInfo(t);
@@ -413,7 +415,7 @@
       ${t.pri == null || t.respondeu ? `<div class="kb-top">${t.pri == null ? priChip(t) : ""}${t.respondeu ? '<span class="kb-respondeu"><i class="fa-solid fa-reply"></i>Usuário respondeu</span>' : ""}</div>` : "" /* prioridade aparece só pela cor da lateral do card */}
       <div class="kb-sol"><i class="fa-solid fa-user"></i>${esc(t.sol.nome)}</div>
       <div class="kb-tags"><span title="Tipo"><i class="fa-solid fa-tag"></i>${esc(TIPOS[t.tipo] || "—")}</span><span title="Tema"><i class="fa-solid fa-layer-group"></i>${esc(CATEGORIAS[t.cat] || "—")}</span></div>
-      <div class="kb-foot"><span title="${esc(fdt(t.criado))}"><i class="fa-regular fa-calendar"></i>${esc(t.criado.toLocaleDateString("pt-BR"))}</span><span class="sub">${esc(t.numero)}</span>${t.querConversar ? '<i class="fa-solid fa-video" title="Pediu reunião"></i>' : ""}${t.anexo ? '<i class="fa-solid fa-paperclip" title="Tem anexo"></i>' : ""}${sla}<span class="kb-resp" title="${t.resp ? "Responsável: " + esc(t.resp) : "Sem responsável"}">${t.resp ? esc(iniciais(t.resp)) : "—"}</span></div>
+      <div class="kb-foot"><span title="${esc(fdt(t.criado))}"><i class="fa-regular fa-calendar"></i>${esc(t.criado.toLocaleDateString("pt-BR"))}</span><span class="sub">${esc(t.numero)}</span>${t.querConversar ? '<i class="fa-solid fa-video" title="Pediu reunião"></i>' : ""}${t.anexo ? '<i class="fa-solid fa-paperclip" title="Tem anexo"></i>' : ""}${t.trello.length ? `<i class="fa-brands fa-trello kb-trello" title="Já está no Trello (${t.trello[0].tipo === "projeto" ? "projeto" : "incidente"})"></i>` : ""}${sla}<span class="kb-resp" title="${t.resp ? "Responsável: " + esc(t.resp) : "Sem responsável"}">${t.resp ? esc(iniciais(t.resp)) : "—"}</span></div>
     </article>`;
   }
   function telaSolicitacoes() {
@@ -632,8 +634,6 @@
     const pos = lst.findIndex((x) => x.id === id);
     const dado = (rotulo, valor) => `<div><span>${rotulo}</span>${valor || '<span class="sub">—</span>'}</div>`;
     const respAtual = equipe();
-    // Trello: abre "Criar um cartão" já com título e descrição (sem número do chamado nem solicitante); a pessoa escolhe o quadro/lista e clica em Adicionar
-    const trello = `https://trello.com/add-card?mode=popup&name=${encodeURIComponent(t.titulo || "")}&desc=${encodeURIComponent(t.desc || "")}`;
     const teamsChat = t.sol.email ? `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(t.sol.email)}&message=${encodeURIComponent(`Oi! Sobre o chamado ${t.numero} (${t.titulo}):`)}` : "";
     $("#chMb").innerHTML = `
       <div class="ch-mhead">
@@ -679,7 +679,8 @@
           ${t.aberto ? `<button class="btn pri" data-chacao="resolver">Resolver chamado</button><button class="btn" data-chacao="aguardar">Aguardando usuário</button>` : `<button class="btn" data-chacao="reabrir">Reabrir chamado</button>`}
           ${t.avaliacao ? `<div><label>Avaliação do usuário</label><div class="ch-stars" style="font-size:18px">${estrelas(t.avaliacao)}</div>${t.comentarioAval ? `<div class="sub">${esc(t.comentarioAval)}</div>` : ""}</div>` : ""}
           <div><label>Levar para o Trello</label>
-            <div class="row" style="flex-wrap:nowrap"><a class="btn" style="text-align:center;text-decoration:none" href="${esc(trello)}" target="_blank" rel="noopener" title="Abre o Trello com título e descrição preenchidos. Escolha o quadro NETZ Projetos e clique em Adicionar.">Criar projeto</a><a class="btn" style="text-align:center;text-decoration:none" href="${esc(trello)}" target="_blank" rel="noopener" title="Abre o Trello com título e descrição preenchidos. Escolha o quadro NETZ Incidentes e clique em Adicionar.">Criar incidente</a></div></div>
+            ${t.trello.length ? `<div class="ch-trello-ok"><i class="fa-brands fa-trello"></i><span>Já enviado ao Trello: ${t.trello.map((x) => `<b>${x.tipo === "projeto" ? "Projeto" : "Incidente"}</b> · ${esc(fdt(x.d))} · ${esc(x.autor)}`).join("<br>")}</span></div>` : ""}
+            <div class="row" style="flex-wrap:nowrap"><button type="button" class="btn" data-chtrello="projeto" title="Abre o Trello com título e descrição preenchidos. Escolha o quadro NETZ Projetos e clique em Adicionar.">Criar projeto</button><button type="button" class="btn" data-chtrello="incidente" title="Abre o Trello com título e descrição preenchidos. Escolha o quadro NETZ Incidentes e clique em Adicionar.">Criar incidente</button></div></div>
           <div><label>Falar com ${esc(t.sol.nome.split(" ")[0] || "o usuário")}</label>
             <div class="row" style="flex-wrap:nowrap">${teamsChat ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(teamsChat)}" target="_blank" rel="noopener">Chat no Teams</a>` : ""}${t.sol.email ? `<a class="btn" style="text-align:center;text-decoration:none" href="mailto:${esc(t.sol.email)}?subject=${encodeURIComponent(t.numero + " · " + t.titulo)}">E-mail</a>` : ""}</div></div>
           <div class="sub">Atualizado ${esc(rel(t.modificado))}${t.modificado ? " · " + esc(fdt(t.modificado)) : ""}</div>
@@ -716,6 +717,20 @@
       if (rascunhos[t.id]) { delete rascunhos[t.id].resposta; delete rascunhos[t.id].stEnvio; }
       return n;
     }, "Resposta enviada ao usuário");
+  }
+  // Trello: abre "Criar um cartão" com título e descrição e marca no histórico interno, para ninguém criar o mesmo cartão de novo
+  async function enviarTrello(tipo) {
+    const t = T.find((x) => x.id === modalId);
+    if (!t) return;
+    const nome = tipo === "projeto" ? "projeto" : "incidente";
+    if (t.trello.length) {
+      const ult = t.trello[0];
+      const ok = await dlg(`Este chamado já foi enviado ao Trello como ${ult.tipo} em ${fdt(ult.d)}, por ${ult.autor}.\n\nCriar outro cartão de ${nome} mesmo assim?`, { ask: true, title: "Já está no Trello", ok: "Criar outro", no: "Não criar" });
+      if (!ok) return;
+    }
+    const url = `https://trello.com/add-card?mode=popup&name=${encodeURIComponent(t.titulo || "")}&desc=${encodeURIComponent(t.desc || "")}`;
+    window.open(url, "_blank", "noopener");
+    return trabalhar(() => salvar(t, {}, [`Trello: ${nome} criado`]), `Marcado como enviado ao Trello (${nome})`);
   }
   async function acao(qual) {
     const t = T.find((x) => x.id === modalId);
@@ -956,6 +971,7 @@
     }
     if ((x = el("#chEnviar"))) return enviar();
     if ((x = el("[data-chacao]"))) return acao(x.dataset.chacao);
+    if ((x = el("[data-chtrello]"))) return enviarTrello(x.dataset.chtrello);
     if ((x = el("[data-chanexo]"))) {
       e.preventDefault();
       const t = T.find((y) => y.id === x.dataset.chanexo);

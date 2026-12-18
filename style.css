@@ -1323,3 +1323,8 @@ td.ck {
 
 /* card com resposta nova do usuário (portal) */
 .kb-respondeu { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, var(--card)); border: 1px solid color-mix(in srgb, var(--ac) 40%, transparent); border-radius: 6px; padding: 3px 8px; }
+
+/* chamado já enviado ao Trello */
+.kb-trello { color: #0c66e4; }
+.ch-trello-ok { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.4; color: var(--tx); background: color-mix(in srgb, #16a34a 12%, var(--card)); border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); }
+.ch-trello-ok i { color: #0c66e4; font-size: 15px; margin-top: 1px; }
